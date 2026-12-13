@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Secret Santa" />
+  <title>Secret Santa Party</title>
+
+  <!-- Dynamic PWA Manifest via Data URI -->
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+          },
+          colors: {
+            festive: {
+              bg: '#0b1120',
+              card: '#131c31',
+              crimson: '#e11d48',
+              crimsonDark: '#be123c',
+              gold: '#f59e0b',
+              goldLight: '#fde68a',
+              pine: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #0b1120;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(225, 29, 72, 0.14), transparent 40%),
+        radial-gradient(circle at 85% 85%, rgba(245, 158, 11, 0.12), transparent 45%);
+      color: #f8fafc;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .glass-card {
+      background: rgba(19, 28, 49, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.55);
+    }
+
+    .gold-glow {
+      box-shadow: 0 0 25px rgba(245, 158, 11, 0.25);
+    }
+
+    /* 3D Card Flip for Secret Match Reveal */
+    .perspective-1000 {
+      perspective: 1000px;
+    }
+
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+
+    .flip-card-inner.flipped {
+      transform: rotateY(180deg);
+    }
+
+    .flip-card-front,
+    .flip-card-back {
+      width: 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    .flip-card-back {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform: rotateY(180deg);
+    }
+
+    /* Subtle floating snow particles */
+    .snowflake {
+      position: fixed;
+      top: -10px;
+      color: rgba(255, 255, 255, 0.15);
+      user-select: none;
+      pointer-events: none;
+      z-index: 0;
+      animation: fall linear infinite;
+    }
+
+    @keyframes fall {
+      to {
+        transform: translateY(105vh) rotate(360deg);
+      }
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-festive-crimson selection:text-white">
+
+  <!-- Ambient Snow Container -->
+  <div id="snow-container" aria-hidden="true"></div>
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Custom Confirmation Modal (Replaces confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-sm w-full p-6 border border-white/15 animate-fade-in">
+      <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-slate-300 mb-6 leading-relaxed"></p>
+      <div class="flex gap-3 justify-end">
+        <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition">
+          Cancel
+        </button>
+        <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl bg-festive-crimson hover:bg-festive-crimsonDark text-white text-sm font-semibold transition">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install App Instructions Modal (Especially for iOS Safari & Desktop) -->
+  <div id="install-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-md w-full p-6 border border-amber-400/25">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">📲</span>
+          <h3 class="text-lg font-bold text-white">Install Secret Santa App</h3>
+        </div>
+        <button id="close-install-modal" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+          ✕
+        </button>
+      </div>
+      <p class="text-sm text-slate-300 mb-4 leading-relaxed">
+        Install this app onto your home screen so you can quickly reopen your party and check your secret match anytime!
+      </p>
+
+      <div class="space-y-3 text-sm">
+        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-white/10">
+          <div class="font-semibold text-amber-300 mb-1">🍎 iPhone / iPad (Safari)</div>
+          <ol class="list-decimal list-inside text-slate-300 space-y-1 text-xs">
+            <li>Tap the <span class="font-semibold text-white">Share</span> icon at the bottom of Safari.</li>
+            <li>Scroll down and tap <span class="font-semibold text-white">"Add to Home Screen"</span>.</li>
+            <li>Tap <span class="font-semibold text-white">Add</span> in the top-right corner.</li>
+          </ol>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-900/80 border border-white/10">
+          <div class="font-semibold text-emerald-300 mb-1">🤖 Android / Chrome / Desktop</div>
+          <ol class="list-decimal list-inside text-slate-300 space-y-1 text-xs">
+            <li>Tap the <span class="font-semibold text-white">Install App</span> button or browser menu (<span class="font-semibold text-white">⋮</span>).</li>
+            <li>Select <span class="font-semibold text-white">"Install app"</span> or <span class="font-semibold text-white">"Add to Home screen"</span>.</li>
+          </ol>
+        </div>
+      </div>
+
+      <button id="install-modal-done" class="mt-5 w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
+        Got it!
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="relative z-10 max-w-lg mx-auto px-4 py-6 sm:py-10 flex flex-col min-h-dvh">
+
+    <!-- Top Header & Install App Banner -->
+    <header class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-3 cursor-pointer" id="home-logo-btn">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 to-red-700 flex items-center justify-center text-2xl shadow-lg shadow-rose-600/30 border border-white/15">
+          🎅
+        </div>
+        <div>
+          <h1 class="font-serif text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-none">
+            Secret Santa
+          </h1>
+          <p class="text-xs text-amber-300/90 font-medium mt-1">Live Party Gift Exchange</p>
+        </div>
+      </div>
+
+      <button id="install-app-btn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 text-xs font-semibold transition active:scale-95">
+        <span>📲</span>
+        <span>Install App</span>
+      </button>
+    </header>
+
+    <!-- Loading Overlay -->
+    <div id="loading-view" class="flex-1 flex flex-col items-center justify-center py-16 text-center">
+      <div class="w-12 h-12 rounded-full border-4 border-rose-500/30 border-t-rose-500 animate-spin mb-4"></div>
+      <p class="text-sm text-slate-300 font-medium">Connecting to North Pole servers...</p>
+    </div>
+
+    <!-- VIEW 1: Landing (Create or Join Party) -->
+    <main id="landing-view" class="hidden flex-1 flex flex-col gap-5">
+      <!-- Quick Intro Card -->
+      <div class="glass-card rounded-3xl p-6 text-center border border-white/10">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-400/25 text-rose-300 text-xs font-semibold mb-3">
+          <span>✨</span> Multiplayer Gift Draw
+        </div>
+        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-white mb-2">
+          Everyone Joins on Their Own Phone
+        </h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Create a party room or enter your group's 6-letter Party Code. Once everyone is in, draw names so each person privately sees who they're gifting!
+        </p>
+      </div>
+
+      <!-- Mode Switch Tabs -->
+      <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-slate-900/90 border border-white/10">
+        <button id="tab-join-btn" class="py-2.5 px-4 rounded-xl text-sm font-bold transition bg-festive-crimson text-white shadow">
+          Join a Party
+        </button>
+        <button id="tab-create-btn" class="py-2.5 px-4 rounded-xl text-sm font-bold transition text-slate-300 hover:text-white">
+          Host New Party
+        </button>
+      </div>
+
+      <!-- Join Party Form -->
+      <form id="join-party-form" class="glass-card rounded-3xl p-6 space-y-4">
+        <div>
+          <label for="join-code-input" class="block text-xs font-semibold uppercase tracking-wider text-amber-300 mb-1.5">
+            6-Character Party Code *
+          </label>
+          <input
+            id="join-code-input"
+            type="text"
+            maxlength="6"
+            required
+            placeholder="e.g. XMAS26"
+            autocomplete="off"
+            class="w-full px-4 py-3.5 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-lg font-extrabold tracking-widest uppercase focus:outline-none focus:border-amber-400 transition"
+          />
+        </div>
+
+        <div>
+          <label for="join-name-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Your Name *
+          </label>
+          <input
+            id="join-name-input"
+            type="text"
+            maxlength="32"
+            required
+            placeholder="Enter your name"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-rose-400 transition"
+          />
+        </div>
+
+        <div>
+          <label for="join-wishlist-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Gift Wishlist / Preferences (Optional)
+          </label>
+          <textarea
+            id="join-wishlist-input"
+            rows="2"
+            maxlength="180"
+            placeholder="e.g. Coffee lover, size M hoodies, sci-fi books, no scented candles..."
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-rose-400 transition resize-none"
+          ></textarea>
+        </div>
+
+        <button type="submit" id="join-submit-btn" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-bold text-base shadow-lg shadow-rose-600/25 transition active:scale-[0.99]">
+          Enter Party Lobby 🎄
+        </button>
+      </form>
+
+      <!-- Create Party Form -->
+      <form id="create-party-form" class="hidden glass-card rounded-3xl p-6 space-y-4">
+        <div>
+          <label for="host-name-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Your Name (Host) *
+          </label>
+          <input
+            id="host-name-input"
+            type="text"
+            maxlength="32"
+            required
+            placeholder="Enter your name"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition"
+          />
+        </div>
+
+        <div>
+          <label for="host-wishlist-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Your Gift Wishlist / Preferences (Optional)
+          </label>
+          <textarea
+            id="host-wishlist-input"
+            rows="2"
+            maxlength="180"
+            placeholder="Ideas for whoever draws your name..."
+            class="w-full px-4 py-3 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition resize-none"
+          ></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="party-title-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Party Name
+            </label>
+            <input
+              id="party-title-input"
+              type="text"
+              maxlength="40"
+              placeholder="e.g. Family Gift Exchange"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition"
+            />
+          </div>
+
+          <div>
+            <label for="party-budget-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Budget Limit
+            </label>
+            <input
+              id="party-budget-input"
+              type="text"
+              maxlength="25"
+              placeholder="e.g. $30 max"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/15 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="party-date-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Exchange Date (Optional)
+          </label>
+          <input
+            id="party-date-input"
+            type="date"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400 transition"
+          />
+        </div>
+
+        <button type="submit" id="create-submit-btn" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-base shadow-lg shadow-amber-500/20 transition active:scale-[0.99]">
+          Create Party & Get Code 🎁
+        </button>
+      </form>
+
+      <!-- Recent Saved Parties on This Device -->
+      <div id="recent-parties-section" class="hidden glass-card rounded-2xl p-4">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
+          Your Saved Parties on This Device
+        </div>
+        <div id="recent-parties-list" class="space-y-2"></div>
+      </div>
+    </main>
+
+    <!-- VIEW 2: Active Party Lobby & Match Reveal -->
+    <section id="party-view" class="hidden flex-1 flex flex-col gap-5">
+
+      <!-- Party Info & Share Code Banner -->
+      <div class="glass-card rounded-3xl p-5 border border-amber-400/20">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <span id="party-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 mb-1.5">
+              ● Lobby Open
+            </span>
+            <h2 id="display-party-name" class="font-serif text-xl sm:text-2xl font-bold text-white">
+              Secret Santa Party
+            </h2>
+          </div>
+
+          <button id="leave-party-btn" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+            Switch Party
+          </button>
+        </div>
+
+        <!-- Party Meta Pills (Budget & Date) -->
+        <div id="party-meta-pills" class="flex flex-wrap gap-2 mb-4"></div>
+
+        <!-- Shareable Code Box -->
+        <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-white/10 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Party Invite Code</div>
+            <div id="display-party-code" class="text-2xl font-black tracking-widest text-amber-400 select-all">
+              ------
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button id="copy-code-btn" class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition active:scale-95">
+              Copy Invite
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECRET MATCH REVEAL SECTION (Shown once drawn) -->
+      <div id="match-reveal-section" class="hidden space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-amber-300">
+            🎁 Your Secret Assignment
+          </h3>
+          <span class="text-xs text-slate-400">Keep it secret!</span>
+        </div>
+
+        <div class="perspective-1000">
+          <div id="match-flip-card" class="flip-card-inner cursor-pointer" role="button" tabindex="0" aria-label="Tap to reveal or hide your Secret Santa match">
+            <!-- Front (Hidden State) -->
+            <div class="flip-card-front glass-card gold-glow rounded-3xl p-7 text-center border-2 border-amber-400/40 bg-gradient-to-br from-rose-950/90 via-slate-900 to-amber-950/80">
+              <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center text-4xl mb-4">
+                🎁
+              </div>
+              <h4 class="font-serif text-2xl font-bold text-white mb-1.5">
+                Names Have Been Drawn!
+              </h4>
+              <p class="text-sm text-amber-200/90 mb-5">
+                Make sure nobody is peeking at your screen, then tap below to see who you're buying for.
+              </p>
+              <span class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg">
+                <span>👀</span> Tap to Reveal Your Match
+              </span>
+            </div>
+
+            <!-- Back (Revealed Recipient) -->
+            <div class="flip-card-back glass-card gold-glow rounded-3xl p-6 text-center border-2 border-emerald-400/50 bg-gradient-to-br from-emerald-950/95 via-slate-900 to-slate-950">
+              <div class="text-xs font-bold uppercase tracking-widest text-emerald-300 mb-1">
+                You are Secret Santa for:
+              </div>
+              <div id="recipient-name-display" class="font-serif text-3xl sm:text-4xl font-extrabold text-white my-3 break-words">
+                ---
+              </div>
+
+              <div class="p-4 rounded-2xl bg-slate-950/80 border border-white/10 text-left mb-4">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1">
+                  Their Wishlist & Gift Notes:
+                </div>
+                <p id="recipient-wishlist-display" class="text-sm text-slate-200 leading-relaxed">
+                  No preferences listed—surprise them!
+                </p>
+              </div>
+
+              <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold transition">
+                <span>🙈</span> Tap Card to Hide Again
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Edit My Wishlist Card (Available anytime) -->
+      <div class="glass-card rounded-2xl p-4 border border-white/10">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-300">
+            Your Wishlist (<span id="my-name-badge" class="text-amber-300"></span>)
+          </div>
+          <button id="save-my-wishlist-btn" class="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-semibold transition">
+            Update Note
+          </button>
+        </div>
+        <input
+          id="edit-my-wishlist-input"
+          type="text"
+          maxlength="180"
+          placeholder="Add gift ideas for your Secret Santa..."
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/75 border border-white/10 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition"
+        />
+      </div>
+
+      <!-- Participants Lobby List -->
+      <div class="glass-card rounded-3xl p-5 flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-200">
+            Party Members (<span id="participant-count">0</span>)
+          </h3>
+          <span class="text-xs text-slate-400">Live updates</span>
+        </div>
+
+        <div id="participants-list" class="space-y-2.5 mb-5">
+          <!-- Dynamically populated -->
+        </div>
+
+        <!-- Host Draw Controls -->
+        <div id="host-controls-panel" class="hidden mt-auto pt-4 border-t border-white/10 space-y-3">
+          <p id="host-draw-hint" class="text-xs text-slate-300 text-center">
+            Waiting for at least 3 people to join before drawing names...
+          </p>
+          <button id="draw-names-btn" disabled class="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 disabled:from-slate-700 disabled:to-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-base shadow-lg transition active:scale-[0.99]">
+            🎲 Draw Names & Start Exchange
+          </button>
+        </div>
+
+        <!-- Guest Waiting Note -->
+        <div id="guest-waiting-panel" class="hidden mt-auto pt-4 border-t border-white/10 text-center">
+          <p class="text-xs text-slate-300">
+            ⏳ Waiting for <span id="host-name-waiting" class="font-bold text-amber-300">the host</span> to draw names once everyone joins...
+          </p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Footer -->
+    <footer class="mt-8 pt-4 text-center text-xs text-slate-500">
+      Share the Party Code with friends • Everyone joins from their own device
+    </footer>
+  </div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      collection
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ---------------------------------------------------------
+    // 1. PWA Manifest & Ambient Snow Setup
+    // ---------------------------------------------------------
+    function setupPWAManifest() {
+      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#be123c"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="280">🎅</text></svg>`;
+      const iconUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg)}`;
+
+      const manifest = {
+        name: "Secret Santa Party",
+        short_name: "Secret Santa",
+        description: "Join a live Secret Santa gift exchange party from your phone.",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#0b1120",
+        theme_color: "#0b1120",
+        icons: [
+          { src: iconUrl, sizes: "192x192", type: "image/svg+xml" },
+          { src: iconUrl, sizes: "512x512", type: "image/svg+xml" }
+        ]
+      };
+
+      const manifestEl = document.getElementById("pwa-manifest");
+      if (manifestEl) {
+        manifestEl.setAttribute(
+          "href",
+          `data:application/manifest+json;charset=utf-8,${encodeURIComponent(JSON.stringify(manifest))}`
+        );
+      }
+    }
+
+    function createSnowflakes() {
+      const container = document.getElementById("snow-container");
+      const flakes = ["❄", "❅", "❆", "•"];
+      for (let i = 0; i < 18; i++) {
+        const span = document.createElement("span");
+        span.className = "snowflake";
+        span.textContent = flakes[i % flakes.length];
+        span.style.left = `${Math.random() * 100}vw`;
+        span.style.fontSize = `${10 + Math.random() * 14}px`;
+        span.style.animationDuration = `${10 + Math.random() * 15}s`;
+        span.style.animationDelay = `${-Math.random() * 15}s`;
+        container.appendChild(span);
+      }
+    }
+
+    setupPWAManifest();
+    createSnowflakes();
+
+    // Handle browser BeforeInstallPrompt for Android/Desktop Chrome
+    let deferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
+
+    // ---------------------------------------------------------
+    // 2. Custom UI Helpers (Toasts & Confirm Modal - No alert/confirm)
+    // ---------------------------------------------------------
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const colors = {
+        info: "bg-slate-800/95 border-white/15 text-white",
+        success: "bg-emerald-900/95 border-emerald-400/40 text-emerald-100",
+        error: "bg-rose-900/95 border-rose-400/40 text-rose-100"
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-sm font-medium text-center transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(-8px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function showConfirmDialog(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("confirm-modal");
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-message").textContent = message;
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+
+        const cleanup = (result) => {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+          okBtn.removeEventListener("click", onOk);
+          cancelBtn.removeEventListener("click", onCancel);
+          resolve(result);
+        };
+
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+
+        const okBtn = document.getElementById("confirm-ok-btn");
+        const cancelBtn = document.getElementById("confirm-cancel-btn");
+        okBtn.addEventListener("click", onOk);
+        cancelBtn.addEventListener("click", onCancel);
+      });
+    }
+
+    function copyTextToClipboard(text) {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+        showToast("Copied invite code & message to clipboard!", "success");
+      } catch (err) {
+        showToast("Could not copy automatically—share code: " + text, "info");
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // ---------------------------------------------------------
+    // 3. Firebase Initialization & Auth (Mandatory Path Rules)
+    // ---------------------------------------------------------
+    const appId = typeof __app_id !== "undefined" ? __app_id : "secret-santa-default";
+    const firebaseConfig = typeof __firebase_config !== "undefined"
+      ? JSON.parse(__firebase_config)
+      : null;
+
+    let app = null;
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+
+    // App State
+    let activePartyCode = null;
+    let currentParticipantId = null;
+    let currentPartyData = null;
+    let currentParticipants = [];
+    let unsubParty = null;
+    let unsubParticipants = null;
+
+    // Saved party sessions on this device (in-memory + URL param fallback)
+    const deviceSessions = {};
+
+    function generatePartyCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Excludes confusing O/0/I/1
+      let code = "";
+      for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function getPartyDocRef(code) {
+      return doc(db, "artifacts", appId, "public", "data", "secret_santa_parties", code);
+    }
+
+    function getParticipantsColRef(code) {
+      return collection(db, "artifacts", appId, "public", "data", `secret_santa_members_${code}`);
+    }
+
+    function getParticipantDocRef(code, memberId) {
+      return doc(db, "artifacts", appId, "public", "data", `secret_santa_members_${code}`, memberId);
+    }
+
+    // ---------------------------------------------------------
+    // 4. Derangement Algorithm (No one draws themselves)
+    // ---------------------------------------------------------
+    function createDerangement(ids) {
+      if (ids.length < 2) return null;
+      const shuffled = [...ids];
+      let valid = false;
+      let attempts = 0;
+
+      while (!valid && attempts < 200) {
+        attempts++;
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        valid = ids.every((giverId, idx) => giverId !== shuffled[idx]);
+      }
+
+      // Deterministic cyclic shift fallback if random shuffle didn't converge
+      if (!valid) {
+        const shifted = [...ids.slice(1), ids[0]];
+        const map = {};
+        ids.forEach((giver, idx) => {
+          map[giver] = shifted[idx];
+        });
+        return map;
+      }
+
+      const assignments = {};
+      ids.forEach((giverId, idx) => {
+        assignments[giverId] = shuffled[idx];
+      });
+      return assignments;
+    }
+
+    // ---------------------------------------------------------
+    // 5. View Management & Real-Time Listeners
+    // ---------------------------------------------------------
+    function showView(viewName) {
+      document.getElementById("loading-view").classList.add("hidden");
+      document.getElementById("landing-view").classList.add("hidden");
+      document.getElementById("party-view").classList.add("hidden");
+
+      if (viewName === "loading") {
+        document.getElementById("loading-view").classList.remove("hidden");
+      } else if (viewName === "landing") {
+        document.getElementById("landing-view").classList.remove("hidden");
+        renderRecentSessions();
+      } else if (viewName === "party") {
+        document.getElementById("party-view").classList.remove("hidden");
+      }
+    }
+
+    function renderRecentSessions() {
+      const entries = Object.values(deviceSessions);
+      const section = document.getElementById("recent-parties-section");
+      const list = document.getElementById("recent-parties-list");
+      if (entries.length === 0) {
+        section.classList.add("hidden");
+        return;
+      }
+      section.classList.remove("hidden");
+      list.innerHTML = "";
+      entries.forEach((entry) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "w-full flex items-center justify-between p-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 text-left transition";
+        btn.innerHTML = `
+          <div>
+            <div class="text-sm font-bold text-white">${escapeHtml(entry.partyName || "Secret Santa Party")}</div>
+            <div class="text-xs text-slate-400">Joined as <span class="text-amber-300 font-semibold">${escapeHtml(entry.memberName)}</span></div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-mono font-bold text-xs">${escapeHtml(entry.code)}</span>
+        `;
+        btn.addEventListener("click", () => {
+          subscribeToParty(entry.code, entry.memberId);
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function subscribeToParty(code, memberId) {
+      if (!currentUser) return;
+      if (unsubParty) unsubParty();
+      if (unsubParticipants) unsubParticipants();
+
+      activePartyCode = code.toUpperCase();
+      currentParticipantId = memberId;
+
+      // Reset flip card state when entering party
+      document.getElementById("match-flip-card").classList.remove("flipped");
+
+      // Update URL hash so refresh keeps the user in the same party
+      try {
+        window.history.replaceState(null, "", `#party=${activePartyCode}&member=${encodeURIComponent(memberId)}`);
+      } catch (e) {}
+
+      showView("party");
+
+      // Listen to party metadata
+      unsubParty = onSnapshot(
+        getPartyDocRef(activePartyCode),
+        (snapshot) => {
+          if (!snapshot.exists()) {
+            showToast("That party room no longer exists.", "error");
+            leaveCurrentParty();
+            return;
+          }
+          currentPartyData = snapshot.data();
+          deviceSessions[activePartyCode] = {
+            code: activePartyCode,
+            memberId: currentParticipantId,
+            partyName: currentPartyData.name,
+            memberName: deviceSessions[activePartyCode]?.memberName || "Participant"
+          };
+          renderPartyState();
+        },
+        (err) => {
+          console.error("Party listener error:", err);
+          showToast("Connection issue syncing party info.", "error");
+        }
+      );
+
+      // Listen to all participants in real time
+      unsubParticipants = onSnapshot(
+        getParticipantsColRef(activePartyCode),
+        (querySnap) => {
+          const list = [];
+          querySnap.forEach((docSnap) => {
+            list.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          // Sort in JS memory by joinedAt ascending
+          list.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+          currentParticipants = list;
+
+          const me = currentParticipants.find((p) => p.id === currentParticipantId);
+          if (!me && currentParticipants.length > 0) {
+            showToast("You were removed from this party lobby.", "info");
+            leaveCurrentParty();
+            return;
+          }
+
+          if (me && deviceSessions[activePartyCode]) {
+            deviceSessions[activePartyCode].memberName = me.name;
+          }
+
+          renderPartyState();
+        },
+        (err) => {
+          console.error("Participants listener error:", err);
+          showToast("Connection issue syncing participants.", "error");
+        }
+      );
+    }
+
+    function leaveCurrentParty() {
+      if (unsubParty) unsubParty();
+      if (unsubParticipants) unsubParticipants();
+      unsubParty = null;
+      unsubParticipants = null;
+      activePartyCode = null;
+      currentParticipantId = null;
+      currentPartyData = null;
+      currentParticipants = [];
+      try {
+        window.history.replaceState(null, "", window.location.pathname);
+      } catch (e) {}
+      showView("landing");
+    }
+
+    function renderPartyState() {
+      if (!currentPartyData) return;
+
+      const isDrawn = currentPartyData.status === "drawn";
+      const me = currentParticipants.find((p) => p.id === currentParticipantId);
+      const isHost = currentPartyData.hostId === currentParticipantId || (me && me.isHost);
+
+      // Header Info
+      document.getElementById("display-party-name").textContent = currentPartyData.name || "Secret Santa Party";
+      document.getElementById("display-party-code").textContent = activePartyCode;
+
+      const statusBadge = document.getElementById("party-status-badge");
+      if (isDrawn) {
+        statusBadge.textContent = "🎁 Names Drawn";
+        statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30 mb-1.5";
+      } else {
+        statusBadge.textContent = "● Lobby Open";
+        statusBadge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 mb-1.5";
+      }
+
+      // Meta Pills (Budget & Date)
+      const pillsContainer = document.getElementById("party-meta-pills");
+      pillsContainer.innerHTML = "";
+      if (currentPartyData.budget) {
+        pillsContainer.innerHTML += `<span class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-slate-200">💰 Budget: <strong class="text-amber-300">${escapeHtml(currentPartyData.budget)}</strong></span>`;
+      }
+      if (currentPartyData.eventDate) {
+        pillsContainer.innerHTML += `<span class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-slate-200">📅 Date: <strong class="text-rose-300">${escapeHtml(currentPartyData.eventDate)}</strong></span>`;
+      }
+
+      // My Wishlist Box
+      if (me) {
+        document.getElementById("my-name-badge").textContent = me.name;
+        const editInput = document.getElementById("edit-my-wishlist-input");
+        if (document.activeElement !== editInput) {
+          editInput.value = me.wishlist || "";
+        }
+      }
+
+      // Match Reveal Section
+      const revealSection = document.getElementById("match-reveal-section");
+      if (isDrawn && me && me.assignedToId) {
+        revealSection.classList.remove("hidden");
+        const recipient = currentParticipants.find((p) => p.id === me.assignedToId);
+        document.getElementById("recipient-name-display").textContent = recipient ? recipient.name : "Unknown Member";
+        document.getElementById("recipient-wishlist-display").textContent =
+          recipient && recipient.wishlist && recipient.wishlist.trim()
+            ? recipient.wishlist
+            : "No wishlist notes added yet—ask around or surprise them!";
+      } else {
+        revealSection.classList.add("hidden");
+      }
+
+      // Render Participants List
+      document.getElementById("participant-count").textContent = currentParticipants.length;
+      const listEl = document.getElementById("participants-list");
+      listEl.innerHTML = "";
+
+      currentParticipants.forEach((person) => {
+        const isMe = person.id === currentParticipantId;
+        const row = document.createElement("div");
+        row.className = `flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
+          isMe ? "bg-rose-500/10 border-rose-400/30" : "bg-slate-900/75 border-white/10"
+        }`;
+
+        const left = document.createElement("div");
+        left.className = "min-w-0 flex-1";
+        left.innerHTML = `
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-bold text-sm text-white truncate">${escapeHtml(person.name)}</span>
+            ${isMe ? '<span class="px-2 py-0.5 rounded-md bg-rose-500/25 text-rose-200 text-[10px] font-bold uppercase">You</span>' : ""}
+            ${person.isHost ? '<span class="px-2 py-0.5 rounded-md bg-amber-500/25 text-amber-300 text-[10px] font-bold uppercase">Host</span>' : ""}
+          </div>
+          <p class="text-xs text-slate-400 truncate mt-0.5">
+            ${person.wishlist ? "🎁 " + escapeHtml(person.wishlist) : "No wishlist added yet"}
+          </p>
+        `;
+        row.appendChild(left);
+
+        // Allow host to remove duplicate entries before draw
+        if (isHost && !isDrawn && !isMe) {
+          const removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.className = "px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-200 text-xs font-semibold transition";
+          removeBtn.textContent = "Remove";
+          removeBtn.addEventListener("click", async () => {
+            const confirmed = await showConfirmDialog(
+              "Remove Participant?",
+              `Remove ${person.name} from the lobby?`
+            );
+            if (confirmed) {
+              try {
+                await deleteDoc(getParticipantDocRef(activePartyCode, person.id));
+                showToast(`Removed ${person.name}.`, "info");
+              } catch (e) {
+                showToast("Failed to remove participant.", "error");
+              }
+            }
+          });
+          row.appendChild(removeBtn);
+        }
+
+        listEl.appendChild(row);
+      });
+
+      // Host vs Guest Bottom Action Panels
+      const hostPanel = document.getElementById("host-controls-panel");
+      const guestPanel = document.getElementById("guest-waiting-panel");
+
+      if (isDrawn) {
+        hostPanel.classList.add("hidden");
+        guestPanel.classList.add("hidden");
+      } else if (isHost) {
+        hostPanel.classList.remove("hidden");
+        guestPanel.classList.add("hidden");
+
+        const drawBtn = document.getElementById("draw-names-btn");
+        const hint = document.getElementById("host-draw-hint");
+        if (currentParticipants.length >= 3) {
+          drawBtn.disabled = false;
+          hint.textContent = `Ready! All ${currentParticipants.length} members will receive a secret recipient.`;
+          hint.className = "text-xs text-emerald-300 text-center font-medium";
+        } else {
+          drawBtn.disabled = true;
+          const needed = 3 - currentParticipants.length;
+          hint.textContent = `Need at least ${needed} more ${needed === 1 ? "person" : "people"} to join before drawing (minimum 3).`;
+          hint.className = "text-xs text-slate-300 text-center";
+        }
+      } else {
+        hostPanel.classList.add("hidden");
+        guestPanel.classList.remove("hidden");
+        const hostObj = currentParticipants.find((p) => p.isHost);
+        document.getElementById("host-name-waiting").textContent = hostObj ? hostObj.name : "the host";
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 6. Event Handlers
+    // ---------------------------------------------------------
+    // Tab Switching on Landing Page
+    const tabJoinBtn = document.getElementById("tab-join-btn");
+    const tabCreateBtn = document.getElementById("tab-create-btn");
+    const joinForm = document.getElementById("join-party-form");
+    const createForm = document.getElementById("create-party-form");
+
+    tabJoinBtn.addEventListener("click", () => {
+      tabJoinBtn.className = "py-2.5 px-4 rounded-xl text-sm font-bold transition bg-festive-crimson text-white shadow";
+      tabCreateBtn.className = "py-2.5 px-4 rounded-xl text-sm font-bold transition text-slate-300 hover:text-white";
+      joinForm.classList.remove("hidden");
+      createForm.classList.add("hidden");
+    });
+
+    tabCreateBtn.addEventListener("click", () => {
+      tabCreateBtn.className = "py-2.5 px-4 rounded-xl text-sm font-bold transition bg-amber-500 text-slate-950 shadow";
+      tabJoinBtn.className = "py-2.5 px-4 rounded-xl text-sm font-bold transition text-slate-300 hover:text-white";
+      createForm.classList.remove("hidden");
+      joinForm.classList.add("hidden");
+    });
+
+    // Create New Party
+    createForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const hostName = document.getElementById("host-name-input").value.trim();
+      const wishlist = document.getElementById("host-wishlist-input").value.trim();
+      const partyName = document.getElementById("party-title-input").value.trim() || `${hostName}'s Secret Santa`;
+      const budget = document.getElementById("party-budget-input").value.trim();
+      const eventDate = document.getElementById("party-date-input").value;
+
+      if (!hostName) {
+        showToast("Please enter your name.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("create-submit-btn");
+      btn.disabled = true;
+      btn.textContent = "Creating Room...";
+
+      try {
+        let code = generatePartyCode();
+        // Ensure unique code
+        const existing = await getDoc(getPartyDocRef(code));
+        if (existing.exists()) {
+          code = generatePartyCode();
+        }
+
+        const memberId = currentUser.uid;
+
+        await setDoc(getPartyDocRef(code), {
+          code,
+          name: partyName,
+          budget,
+          eventDate,
+          hostId: memberId,
+          status: "lobby",
+          createdAt: Date.now()
+        });
+
+        await setDoc(getParticipantDocRef(code, memberId), {
+          name: hostName,
+          wishlist,
+          isHost: true,
+          assignedToId: null,
+          joinedAt: Date.now()
+        });
+
+        deviceSessions[code] = {
+          code,
+          memberId,
+          partyName,
+          memberName: hostName
+        };
+
+        showToast(`Party created! Share code ${code}`, "success");
+        subscribeToParty(code, memberId);
+      } catch (err) {
+        console.error("Create party error:", err);
+        showToast("Could not create party. Please try again.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Create Party & Get Code 🎁";
+      }
+    });
+
+    // Join Existing Party
+    joinForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const rawCode = document.getElementById("join-code-input").value.trim().toUpperCase();
+      const memberName = document.getElementById("join-name-input").value.trim();
+      const wishlist = document.getElementById("join-wishlist-input").value.trim();
+
+      if (rawCode.length < 4 || !memberName) {
+        showToast("Enter a valid Party Code and your name.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("join-submit-btn");
+      btn.disabled = true;
+      btn.textContent = "Joining Party...";
+
+      try {
+        const partySnap = await getDoc(getPartyDocRef(rawCode));
+        if (!partySnap.exists()) {
+          showToast(`No party found with code "${rawCode}". Check spelling!`, "error");
+          return;
+        }
+
+        const partyData = partySnap.data();
+        const memberId = currentUser.uid;
+        const existingMemberSnap = await getDoc(getParticipantDocRef(rawCode, memberId));
+
+        if (partyData.status === "drawn" && !existingMemberSnap.exists()) {
+          showToast("This party has already drawn names!", "error");
+          return;
+        }
+
+        if (existingMemberSnap.exists()) {
+          // Rejoining existing slot on same device/auth
+          await updateDoc(getParticipantDocRef(rawCode, memberId), {
+            name: memberName,
+            ...(wishlist ? { wishlist } : {})
+          });
+        } else {
+          await setDoc(getParticipantDocRef(rawCode, memberId), {
+            name: memberName,
+            wishlist,
+            isHost: partyData.hostId === memberId,
+            assignedToId: null,
+            joinedAt: Date.now()
+          });
+        }
+
+        deviceSessions[rawCode] = {
+          code: rawCode,
+          memberId,
+          partyName: partyData.name,
+          memberName
+        };
+
+        showToast(`Welcome to ${partyData.name}!`, "success");
+        subscribeToParty(rawCode, memberId);
+      } catch (err) {
+        console.error("Join party error:", err);
+        showToast("Error joining party. Please try again.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Enter Party Lobby 🎄";
+      }
+    });
+
+    // Update Own Wishlist
+    document.getElementById("save-my-wishlist-btn").addEventListener("click", async () => {
+      if (!currentUser || !activePartyCode || !currentParticipantId) return;
+      const newNote = document.getElementById("edit-my-wishlist-input").value.trim();
+      try {
+        await updateDoc(getParticipantDocRef(activePartyCode, currentParticipantId), {
+          wishlist: newNote
+        });
+        showToast("Wishlist updated!", "success");
+      } catch (err) {
+        showToast("Could not update wishlist.", "error");
+      }
+    });
+
+    // Draw Names (Host Only)
+    document.getElementById("draw-names-btn").addEventListener("click", async () => {
+      if (!currentUser || !activePartyCode || currentParticipants.length < 3) return;
+
+      const confirmed = await showConfirmDialog(
+        "Draw Secret Santa Names?",
+        `Lock the lobby with ${currentParticipants.length} participants and assign everyone their Secret Santa match?`
+      );
+      if (!confirmed) return;
+
+      const btn = document.getElementById("draw-names-btn");
+      btn.disabled = true;
+      btn.textContent = "Shuffling Names...";
+
+      try {
+        const memberIds = currentParticipants.map((p) => p.id);
+        const assignments = createDerangement(memberIds);
+        if (!assignments) {
+          showToast("Could not generate pairings. Try again.", "error");
+          return;
+        }
+
+        // Write each participant's assigned recipient
+        const updates = memberIds.map((giverId) =>
+          updateDoc(getParticipantDocRef(activePartyCode, giverId), {
+            assignedToId: assignments[giverId]
+          })
+        );
+        await Promise.all(updates);
+
+        // Mark party as drawn
+        await updateDoc(getPartyDocRef(activePartyCode), {
+          status: "drawn",
+          drawnAt: Date.now()
+        });
+
+        showToast("Names drawn! Tap your card to see your match.", "success");
+      } catch (err) {
+        console.error("Draw error:", err);
+        showToast("Error drawing names. Please try again.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🎲 Draw Names & Start Exchange";
+      }
+    });
+
+    // Flip / Reveal Match Card
+    const matchFlipCard = document.getElementById("match-flip-card");
+    matchFlipCard.addEventListener("click", () => {
+      matchFlipCard.classList.toggle("flipped");
+    });
+    matchFlipCard.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        matchFlipCard.classList.toggle("flipped");
+      }
+    });
+
+    // Copy Invite Code & Message
+    document.getElementById("copy-code-btn").addEventListener("click", () => {
+      if (!activePartyCode) return;
+      const partyTitle = currentPartyData?.name || "Secret Santa";
+      const shareUrl = `${window.location.origin}${window.location.pathname}#join=${activePartyCode}`;
+      const inviteText = `🎅 Join my "${partyTitle}" Secret Santa!\nParty Code: ${activePartyCode}\nOpen app & enter code: ${shareUrl}`;
+      copyTextToClipboard(inviteText);
+    });
+
+    // Leave / Switch Party
+    document.getElementById("leave-party-btn").addEventListener("click", leaveCurrentParty);
+    document.getElementById("home-logo-btn").addEventListener("click", leaveCurrentParty);
+
+    // Install App Modal & Prompt Triggers
+    const installModal = document.getElementById("install-modal");
+    document.getElementById("install-app-btn").addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          showToast("App installed to your device!", "success");
+        }
+        deferredInstallPrompt = null;
+      } else {
+        installModal.classList.remove("hidden");
+        installModal.classList.add("flex");
+      }
+    });
+
+    document.getElementById("close-install-modal").addEventListener("click", () => {
+      installModal.classList.add("hidden");
+      installModal.classList.remove("flex");
+    });
+
+    document.getElementById("install-modal-done").addEventListener("click", () => {
+      installModal.classList.add("hidden");
+      installModal.classList.remove("flex");
+    });
+
+    // ---------------------------------------------------------
+    // 7. Boot & Authenticate First (Rule 3 Compliance)
+    // ---------------------------------------------------------
+    async function initApp() {
+      try {
+        if (!firebaseConfig) {
+          showToast("Firebase configuration missing in environment.", "error");
+          showView("landing");
+          return;
+        }
+
+        app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        // Authenticate before any Firestore calls
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+          currentUser = user;
+          if (!user) return;
+
+          // Parse URL hash if user refreshed or opened an invite link
+          const hash = window.location.hash.replace(/^#/, "");
+          const params = new URLSearchParams(hash);
+          const partyParam = params.get("party");
+          const memberParam = params.get("member");
+          const joinParam = params.get("join");
+
+          if (partyParam && memberParam) {
+            subscribeToParty(partyParam, memberParam);
+          } else {
+            if (joinParam) {
+              document.getElementById("join-code-input").value = joinParam.toUpperCase().slice(0, 6);
+            }
+            showView("landing");
+          }
+        });
+      } catch (err) {
+        console.error("Initialization error:", err);
+        showToast("Failed to connect to service.", "error");
+        showView("landing");
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
